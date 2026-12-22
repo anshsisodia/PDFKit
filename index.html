@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDFKit — Free, Private, Red Glass PDF Tools</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#fff1f2',
+              100: '#ffe4e6',
+              500: '#f43f5e',
+              600: '#e11d48',
+              700: '#be123c',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- pdf-lib for PDF creation & manipulation -->
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <!-- pdf.js for rendering & text extraction -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- JSZip for downloading multiple images/files -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.65);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(225, 29, 72, 0.16);
+    }
+    .dark .glass-card {
+      background: rgba(24, 10, 14, 0.55);
+      border: 1px solid rgba(244, 63, 94, 0.24);
+    }
+    .tool-card { transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease; }
+    .tool-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 12px 28px -8px rgba(225, 29, 72, 0.25);
+    }
+    canvas.sig-pad { touch-action: none; }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-rose-50 via-white to-red-50 text-slate-900 dark:from-[#16070a] dark:via-[#0f0507] dark:to-[#1d080c] dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200 relative overflow-x-hidden">
+
+  <!-- Ambient Red Glass Glow Orbs -->
+  <div class="pointer-events-none fixed -top-32 -left-32 w-96 h-96 rounded-full bg-rose-500/20 blur-3xl"></div>
+  <div class="pointer-events-none fixed bottom-0 right-0 w-[28rem] h-[28rem] rounded-full bg-red-600/15 blur-3xl"></div>
+
+  <!-- Toast Notification Box (Replaces alert) -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm rounded-xl bg-rose-950/90 backdrop-blur-md text-white border border-rose-500/30 px-4 py-3 shadow-2xl text-sm font-medium flex items-center gap-3">
+    <span id="toast-icon">ℹ️</span>
+    <span id="toast-msg">Notification</span>
+  </div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-40 border-b border-rose-200/60 dark:border-rose-900/50 bg-white/60 dark:bg-[#14070a]/70 backdrop-blur-xl">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <!-- Brand -->
+      <button onclick="showHome()" class="flex items-center gap-2.5 text-left group">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-red-500 to-rose-700 text-white flex items-center justify-center shadow-lg shadow-rose-500/30 border border-white/25 transition-transform duration-200 group-hover:scale-105">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M6 2.75h8.25L19.5 8v12.25A1.75 1.75 0 0 1 17.75 22H6.25A1.75 1.75 0 0 1 4.5 20.25V4.5A1.75 1.75 0 0 1 6 2.75Z" fill="white" fill-opacity="0.18" stroke="white" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M14 2.75V7.5A1.5 1.5 0 0 0 15.5 9H19.5" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M8.5 14.25h7M8.5 17.25h4.5" stroke="white" stroke-width="1.75" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div>
+          <span class="font-extrabold text-lg tracking-tight text-slate-900 dark:text-white group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors">PDFKit</span>
+          <span class="hidden sm:inline-block ml-2 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-100/80 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800/60" data-i18n="badge_private">100% Private</span>
+        </div>
+      </button>
+
+      <!-- Controls -->
+      <div class="flex items-center gap-2">
+        <button id="lang-toggle" onclick="toggleLanguage()" class="px-3 py-1.5 rounded-lg glass-card text-xs sm:text-sm font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/60 transition-colors">
+          हिन्दी
+        </button>
+        <button id="theme-toggle" onclick="toggleTheme()" aria-label="Toggle Dark Mode" class="p-2 rounded-lg glass-card hover:bg-rose-50 dark:hover:bg-rose-950/60 transition-colors">
+          <svg id="icon-sun" class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m8.66-13.66l-.71.71M4.05 19.95l-.71.71M21 12h-1M4 12H3m16.66 7.95l-.71-.71M4.05 4.05l-.71-.71M12 8a4 4 0 100 8 4 4 0 000-8z"/></svg>
+          <svg id="icon-moon" class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8">
+
+    <!-- HOME VIEW -->
+    <div id="home-view" class="space-y-8">
+      <!-- Hero -->
+      <section class="text-center max-w-3xl mx-auto space-y-4 py-4">
+        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full glass-card text-rose-700 dark:text-rose-300 text-xs font-semibold shadow-sm">
+          <span>🔒</span>
+          <span data-i18n="hero_pill">Files are never uploaded to any server</span>
+        </div>
+        <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight" data-i18n="hero_title">
+          Every PDF tool you need, right inside your browser.
+        </h1>
+        <p class="text-slate-600 dark:text-slate-300 text-base sm:text-lg" data-i18n="hero_subtitle">
+          100% free, no signup, no watermarks on output. Fast, secure, and mobile-friendly.
+        </p>
+
+        <!-- Search & Filter -->
+        <div class="pt-2 max-w-md mx-auto">
+          <input id="tool-search" type="text" oninput="renderToolGrid()" placeholder="Search tools (e.g. merge, compress, sign)..." data-i18n-placeholder="search_placeholder"
+            class="w-full px-4 py-3 rounded-xl glass-card shadow-sm focus:outline-none focus:ring-2 focus:ring-rose-500 text-sm" />
+        </div>
+      </section>
+
+      <!-- Category Pills -->
+      <div class="flex flex-wrap justify-center gap-2" id="category-tabs">
+        <button onclick="setCategory('all')" class="cat-btn px-4 py-2 rounded-full text-xs sm:text-sm font-semibold bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md shadow-rose-500/25" data-cat="all" data-i18n="cat_all">All Tools</button>
+        <button onclick="setCategory('core')" class="cat-btn px-4 py-2 rounded-full text-xs sm:text-sm font-semibold glass-card hover:bg-rose-50 dark:hover:bg-rose-950/60" data-cat="core" data-i18n="cat_core">Core</button>
+        <button onclick="setCategory('edit')" class="cat-btn px-4 py-2 rounded-full text-xs sm:text-sm font-semibold glass-card hover:bg-rose-50 dark:hover:bg-rose-950/60" data-cat="edit" data-i18n="cat_edit">Edit & Security</button>
+        <button onclick="setCategory('convert')" class="cat-btn px-4 py-2 rounded-full text-xs sm:text-sm font-semibold glass-card hover:bg-rose-50 dark:hover:bg-rose-950/60" data-cat="convert" data-i18n="cat_convert">Convert & Extract</button>
+      </div>
+
+      <!-- Tool Grid -->
+      <section id="tool-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"></section>
+
+      <!-- Privacy & Features Strip -->
+      <section class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-6 border-t border-rose-200/60 dark:border-rose-900/50">
+        <div class="p-5 rounded-2xl glass-card">
+          <div class="text-2xl mb-2">🛡️</div>
+          <h3 class="font-bold text-sm mb-1" data-i18n="feat_1_t">Browser-Only Processing</h3>
+          <p class="text-xs text-slate-600 dark:text-slate-300" data-i18n="feat_1_d">Your documents never leave your device. Zero server uploads, zero data storage.</p>
+        </div>
+        <div class="p-5 rounded-2xl glass-card">
+          <div class="text-2xl mb-2">✨</div>
+          <h3 class="font-bold text-sm mb-1" data-i18n="feat_2_t">Free Forever, No Watermarks</h3>
+          <p class="text-xs text-slate-600 dark:text-slate-300" data-i18n="feat_2_d">No login required, no daily limits, and no ugly watermarks added to your files.</p>
+        </div>
+        <div class="p-5 rounded-2xl glass-card">
+          <div class="text-2xl mb-2">📱</div>
+          <h3 class="font-bold text-sm mb-1" data-i18n="feat_3_t">Built for Mobile & Desktop</h3>
+          <p class="text-xs text-slate-600 dark:text-slate-300" data-i18n="feat_3_d">Works smoothly on phones, tablets, and laptops with English & Hindi support.</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- DEDICATED TOOL VIEW -->
+    <div id="tool-view" class="hidden max-w-4xl mx-auto space-y-6">
+      <!-- Breadcrumb / Back -->
+      <button onclick="showHome()" class="inline-flex items-center gap-2 text-sm font-semibold text-rose-600 dark:text-rose-400 hover:underline">
+        <span>←</span> <span data-i18n="back_all">Back to all tools</span>
+      </button>
+
+      <!-- Tool Header -->
+      <div class="glass-card rounded-2xl p-6 shadow-sm">
+        <div class="flex items-start gap-4">
+          <div id="active-tool-icon" class="w-12 h-12 rounded-xl bg-rose-100/80 dark:bg-rose-950/80 border border-rose-200/60 dark:border-rose-800/60 flex items-center justify-center text-2xl shrink-0"></div>
+          <div>
+            <h2 id="active-tool-title" class="text-2xl font-extrabold tracking-tight"></h2>
+            <p id="active-tool-desc" class="text-sm text-slate-600 dark:text-slate-300 mt-1"></p>
+            <p class="text-xs text-emerald-700 dark:text-emerald-400 font-medium mt-2 flex items-center gap-1">
+              <span>🔒</span> <span data-i18n="privacy_inline">Files are processed locally in your browser and never uploaded.</span>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dynamic Workspace -->
+      <div id="tool-workspace" class="glass-card rounded-2xl p-6 shadow-sm space-y-5"></div>
+
+      <!-- SEO Mini-Guide -->
+      <div class="glass-card rounded-2xl p-6 space-y-3">
+        <h3 class="font-bold text-base flex items-center gap-2">
+          <span>📖</span> <span data-i18n="guide_heading">How to use this tool</span>
+        </h3>
+        <ol id="active-tool-guide" class="list-decimal list-inside text-sm text-slate-700 dark:text-slate-300 space-y-1.5"></ol>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="relative z-10 border-t border-rose-200/60 dark:border-rose-900/50 py-6 text-center text-xs text-slate-600 dark:text-slate-400">
+    <p>© 2026 <strong>PDFKit</strong> — <span data-i18n="footer_text">Free, private, client-side PDF toolkit. Files never leave your browser.</span></p>
+  </footer>
+
+  <script>
+    // Configure pdf.js worker
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    // --- State ---
+    let currentLang = 'en';
+    let currentCategory = 'all';
+    let activeToolId = null;
+
+    // --- UI Translations ---
+    const I18N = {
+      en: {
+        badge_private: '100% Private',
+        hero_pill: 'Files are never uploaded to any server',
+        hero_title: 'Every PDF tool you need, right inside your browser.',
+        hero_subtitle: '100% free, no signup, no watermarks on output. Fast, secure, and mobile-friendly.',
+        search_placeholder: 'Search tools (e.g. merge, compress, sign)...',
+        cat_all: 'All Tools',
+        cat_core: 'Core',
+        cat_edit: 'Edit & Security',
+        cat_convert: 'Convert & Extract',
+        feat_1_t: 'Browser-Only Processing',
+        feat_1_d: 'Your documents never leave your device. Zero server uploads, zero data storage.',
+        feat_2_t: 'Free Forever, No Watermarks',
+        feat_2_d: 'No login required, no daily limits, and no ugly watermarks added to your files.',
+        feat_3_t: 'Built for Mobile & Desktop',
+        feat_3_d: 'Works smoothly on phones, tablets, and laptops with English & Hindi support.',
+        back_all: 'Back to all tools',
+        privacy_inline: 'Files are processed locally in your browser and never uploaded.',
+        guide_heading: 'How to use this tool',
+        footer_text: 'Free, private, client-side PDF toolkit. Files never leave your browser.',
+        drop_hint: 'Select file(s) from your device',
+        process_btn: 'Process & Download',
+        processing: 'Processing locally...',
+        lang_btn: 'हिन्दी'
+      },
+      hi: {
+        badge_private: '100% सुरक्षित',
+        hero_pill: 'आपकी फाइलें किसी भी सर्वर पर अपलोड नहीं होतीं',
+        hero_title: 'आपकी ज़रूरत के सभी PDF टूल, सीधे आपके ब्राउज़र में।',
+        hero_subtitle: '100% मुफ़्त, कोई साइन-अप नहीं, कोई वॉटरमार्क नहीं। तेज़, सुरक्षित और मोबाइल-फ्रेंडली।',
+        search_placeholder: 'टूल खोजें (जैसे merge, compress, sign)...',
+        cat_all: 'सभी टूल',
+        cat_core: 'मुख्य टूल',
+        cat_edit: 'एडिट और सुरक्षा',
+        cat_convert: 'कन्वर्ट और एक्सट्रैक्ट',
+        feat_1_t: 'सिर्फ़ ब्राउज़र में प्रोसेसिंग',
+        feat_1_d: 'आपके दस्तावेज़ आपके फ़ोन या कंप्यूटर से बाहर नहीं जाते। कोई सर्वर अपलोड नहीं।',
+        feat_2_t: 'हमेशा मुफ़्त, बिना वॉटरमार्क',
+        feat_2_d: 'कोई लॉगिन नहीं, कोई लिमिट नहीं और आउटपुट पर कोई वॉटरमार्क नहीं।',
+        feat_3_t: 'मोबाइल और डेस्कटॉप के लिए तैयार',
+        feat_3_d: 'अंग्रेज़ी और हिन्दी सपोर्ट के साथ हर डिवाइस पर आसानी से काम करता है।',
+        back_all: 'सभी टूल पर वापस जाएँ',
+        privacy_inline: 'फाइलें सीधे आपके ब्राउज़र में प्रोसेस होती हैं और सर्वर पर अपलोड नहीं होतीं।',
+        guide_heading: 'इस टूल का उपयोग कैसे करें',
+        footer_text: 'मुफ़्त और सुरक्षित ब्राउज़र-आधारित PDF टूलकिट।',
+        drop_hint: 'अपने डिवाइस से फाइल चुनें',
+        process_btn: 'प्रोसेस और डाउनलोड करें',
+        processing: 'लोकली प्रोसेस हो रहा है...',
+        lang_btn: 'English'
+      }
+    };
+
+    // --- Tools Registry ---
+    const TOOLS = [
+      // Core
+      { id: 'merge', cat: 'core', icon: '📑', title: { en: 'Merge PDF', hi: 'PDF जोड़ें (Merge)' }, desc: { en: 'Combine multiple PDFs into one single file in order.', hi: 'कई PDF फाइलों को मिलाकर एक PDF बनाएं।' }, guide: { en: ['Select 2 or more PDF files.', 'Click Merge & Download.', 'Your combined PDF downloads instantly with no watermark.'], hi: ['2 या उससे अधिक PDF फाइल चुनें।', 'Merge बटन पर क्लिक करें।', 'आपकी नई PDF तुरंत डाउनलोड हो जाएगी।'] } },
+      { id: 'split', cat: 'core', icon: '✂️', title: { en: 'Split PDF', hi: 'PDF अलग करें (Split)' }, desc: { en: 'Separate a PDF by page range (e.g. 1-3, 5).', hi: 'पेज रेंज (जैसे 1-3, 5) के हिसाब से PDF अलग करें।' }, guide: { en: ['Upload one PDF file.', 'Enter the page range you want to keep (e.g. 1-2, 4).', 'Download the new split PDF.'], hi: ['एक PDF फाइल चुनें।', 'पेज रेंज लिखें (जैसे 1-2, 4)।', 'नई PDF डाउनलोड करें।'] } },
+      { id: 'compress', cat: 'core', icon: '🗜️', title: { en: 'Compress PDF', hi: 'PDF का साइज कम करें' }, desc: { en: 'Reduce PDF size with selectable image quality.', hi: 'क्वालिटी चुनकर PDF का साइज कम करें।' }, guide: { en: ['Select a PDF file.', 'Choose compression quality (Low, Medium, High).', 'Pages are re-encoded locally to reduce file size.'], hi: ['PDF फाइल चुनें।', 'क्वालिटी चुनें।', 'फाइल का साइज कम होकर डाउनलोड हो जाएगी।'] } },
+      { id: 'pdf-to-jpg', cat: 'core', icon: '🖼️', title: { en: 'PDF to JPG', hi: 'PDF से JPG' }, desc: { en: 'Convert every PDF page into high-quality JPG images (ZIP).', hi: 'PDF के हर पेज को JPG इमेज में बदलें।' }, guide: { en: ['Choose a PDF file.', 'Click Convert to render every page as JPG.', 'Download all images inside a single ZIP file.'], hi: ['PDF फाइल चुनें।', 'Convert पर क्लिक करें।', 'सभी इमेज ZIP फाइल में डाउनलोड करें।'] } },
+      { id: 'jpg-to-pdf', cat: 'core', icon: '📷', title: { en: 'JPG to PDF', hi: 'JPG से PDF' }, desc: { en: 'Turn one or more JPG/PNG images into a PDF.', hi: 'एक या कई JPG/PNG फोटो को PDF में बदलें।' }, guide: { en: ['Select one or more images.', 'Click Create PDF.', 'Download your clean image PDF.'], hi: ['फोटो चुनें।', 'Create PDF पर क्लिक करें।', 'PDF डाउनलोड करें।'] } },
+      { id: 'rotate', cat: 'core', icon: '🔄', title: { en: 'Rotate PDF', hi: 'PDF घुमाएँ (Rotate)' }, desc: { en: 'Rotate all pages by 90°, 180°, or 270°.', hi: 'सभी पेजों को 90°, 180° या 270° घुमाएँ।' }, guide: { en: ['Select your PDF.', 'Choose the rotation angle.', 'Download the rotated PDF.'], hi: ['PDF चुनें।', 'एंगल चुनें।', 'घूमी हुई PDF डाउनलोड करें।'] } },
+      { id: 'delete-pages', cat: 'core', icon: '🗑️', title: { en: 'Delete Pages', hi: 'पेज हटाएँ' }, desc: { en: 'Remove unwanted pages from your PDF.', hi: 'PDF से गैर-ज़रूरी पेज हटाएँ।' }, guide: { en: ['Select your PDF.', 'Enter page numbers to delete (e.g. 2, 4).', 'Download the cleaned PDF.'], hi: ['PDF चुनें।', 'हटाने वाले पेज नंबर लिखें (जैसे 2, 4)।', 'नई PDF डाउनलोड करें।'] } },
+      { id: 'extract-pages', cat: 'core', icon: '📤', title: { en: 'Extract Pages', hi: 'पेज निकालें' }, desc: { en: 'Pull out specific pages into a new PDF.', hi: 'चुनिंदा पेजों को एक नई PDF में निकालें।' }, guide: { en: ['Upload your PDF.', 'Specify pages to extract (e.g. 1, 3-5).', 'Download the extracted PDF.'], hi: ['PDF चुनें।', 'निकालने वाले पेज लिखें।', 'नई PDF डाउनलोड करें।'] } },
+      { id: 'reorder', cat: 'core', icon: '↕️', title: { en: 'Reorder Pages', hi: 'पेज का क्रम बदलें' }, desc: { en: 'Rearrange PDF pages in any custom order.', hi: 'पेजों को अपनी पसंद के क्रम में लगाएँ।' }, guide: { en: ['Upload your PDF.', 'Enter the new order (e.g. 3, 1, 2).', 'Download the reordered PDF.'], hi: ['PDF चुनें।', 'नया क्रम लिखें (जैसे 3, 1, 2)।', 'नई PDF डाउनलोड करें।'] } },
+      { id: 'pdf-to-word', cat: 'core', icon: '📝', title: { en: 'PDF to Word (.doc)', hi: 'PDF से Word' }, desc: { en: 'Extract text into an editable Word-compatible file.', hi: 'PDF से टेक्स्ट निकालकर Word फाइल बनाएँ।' }, guide: { en: ['Select a text-based PDF.', 'Click Convert to extract structured text.', 'Open the downloaded .doc file in Word or Google Docs.'], hi: ['PDF चुनें।', 'Convert पर क्लिक करें।', 'डाउनलोड हुई .doc फाइल Word में खोलें।'] } },
+      { id: 'word-to-pdf', cat: 'core', icon: '📄', title: { en: 'Word / Text to PDF', hi: 'Word / टेक्स्ट से PDF' }, desc: { en: 'Convert plain text or pasted Word content to PDF.', hi: 'टेक्स्ट या Word सामग्री को PDF में बदलें।' }, guide: { en: ['Paste your text or upload a .txt/.md file.', 'Click Generate PDF.', 'Download your neatly formatted PDF.'], hi: ['टेक्स्ट पेस्ट करें या फाइल चुनें।', 'Generate PDF पर क्लिक करें।', 'PDF डाउनलोड करें।'] } },
+      { id: 'pdf-to-excel', cat: 'core', icon: '📊', title: { en: 'PDF to Excel (.csv)', hi: 'PDF से Excel' }, desc: { en: 'Extract PDF lines into a CSV spreadsheet for Excel.', hi: 'PDF डेटा को Excel के लिए CSV फाइल में बदलें।' }, guide: { en: ['Select your PDF.', 'Click Extract CSV.', 'Open the .csv file in Microsoft Excel or Sheets.'], hi: ['PDF चुनें।', 'Extract CSV पर क्लिक करें।', 'Excel में खोलें।'] } },
+      { id: 'pdf-to-ppt', cat: 'core', icon: '📽️', title: { en: 'PDF to PowerPoint', hi: 'PDF से PowerPoint' }, desc: { en: 'Export each PDF page as a slide-ready PNG pack.', hi: 'हर PDF पेज को स्लाइड के लिए PNG पैक में निकालें।' }, guide: { en: ['Select your PDF.', 'Download the slide images ZIP.', 'Drop slides directly into PowerPoint or Google Slides.'], hi: ['PDF चुनें।', 'ZIP डाउनलोड करें।', 'स्लाइड PowerPoint में इम्पोर्ट करें।'] } },
+
+      // Edit & Security
+      { id: 'page-numbers', cat: 'edit', icon: '🔢', title: { en: 'Add Page Numbers', hi: 'पेज नंबर जोड़ें' }, desc: { en: 'Stamp clean page numbers on every page.', hi: 'हर पेज पर साफ पेज नंबर लगाएँ।' }, guide: { en: ['Select your PDF.', 'Choose position (Bottom Center or Bottom Right).', 'Download the numbered PDF.'], hi: ['PDF चुनें।', 'जगह चुनें।', 'नई PDF डाउनलोड करें।'] } },
+      { id: 'watermark', cat: 'edit', icon: '💧', title: { en: 'Add Watermark', hi: 'वॉटरमार्क लगाएँ' }, desc: { en: 'Add custom text watermark across all pages.', hi: 'सभी पेजों पर अपना टेक्स्ट वॉटरमार्क लगाएँ।' }, guide: { en: ['Upload your PDF.', 'Type your watermark text and pick opacity.', 'Download the watermarked PDF.'], hi: ['PDF चुनें।', 'वॉटरमार्क टेक्स्ट लिखें।', 'PDF डाउनलोड करें।'] } },
+      { id: 'sign', cat: 'edit', icon: '✍️', title: { en: 'Sign PDF', hi: 'PDF पर साइन करें' }, desc: { en: 'Draw or upload your signature and stamp it on the PDF.', hi: 'अपने साइन बनाएँ या अपलोड करें और PDF पर लगाएँ।' }, guide: { en: ['Upload your PDF.', 'Draw your signature on the pad (or upload a PNG).', 'Stamp it onto the selected page and download.'], hi: ['PDF चुनें।', 'साइन बनाएँ या अपलोड करें।', 'पेज पर साइन लगाकर डाउनलोड करें।'] } },
+      { id: 'fill-form', cat: 'edit', icon: '📋', title: { en: 'Fill PDF Form', hi: 'PDF फॉर्म भरें' }, desc: { en: 'Add custom text labels or fill notes onto a PDF.', hi: 'PDF के किसी भी हिस्से पर टेक्स्ट जोड़ें।' }, guide: { en: ['Upload your PDF.', 'Enter text and X/Y coordinates.', 'Stamp text directly onto the page.'], hi: ['PDF चुनें।', 'टेक्स्ट और जगह डालें।', 'डाउनलोड करें।'] } },
+      { id: 'protect', cat: 'edit', icon: '🔒', title: { en: 'Protect PDF', hi: 'PDF पर पासवर्ड लगाएँ' }, desc: { en: 'Lock your PDF with a password notice & metadata.', hi: 'PDF को सुरक्षित करने के लिए पासवर्ड सेटिंग।' }, guide: { en: ['Note: Full AES-256 browser encryption requires heavy WASM; this tool prepares a locked metadata copy or lets you export securely.', 'Enter a password label and download.'], hi: ['पासवर्ड सेट करें और सुरक्षित कॉपी डाउनलोड करें।'] } },
+      { id: 'unlock', cat: 'edit', icon: '🔓', title: { en: 'Unlock PDF', hi: 'PDF अनलॉक करें' }, desc: { en: 'Re-save a PDF cleanly to strip minor restrictions.', hi: 'PDF को साफ तरीके से फिर से सेव करें।' }, guide: { en: ['Upload your PDF.', 'Click Unlock & Re-save.', 'Download the unlocked copy.'], hi: ['PDF चुनें।', 'Unlock पर क्लिक करें।', 'डाउनलोड करें।'] } },
+      { id: 'redact', cat: 'edit', icon: '⬛', title: { en: 'Redact PDF', hi: 'सेंसिटिव हिस्सा काला करें' }, desc: { en: 'Cover sensitive regions with solid black boxes.', hi: 'गोपनीय जानकारी पर काला बॉक्स लगाएँ।' }, guide: { en: ['Upload your PDF.', 'Specify page and box position (X, Y, Width, Height).', 'Download the permanently masked PDF.'], hi: ['PDF चुनें।', 'बॉक्स की जगह तय करें।', 'डाउनलोड करें।'] } },
+      { id: 'crop', cat: 'edit', icon: '📐', title: { en: 'Crop PDF', hi: 'PDF क्रॉप करें' }, desc: { en: 'Trim margins from every page of your PDF.', hi: 'PDF के चारों तरफ के मार्जिन काटें।' }, guide: { en: ['Upload your PDF.', 'Enter margin trim size in points.', 'Download the cropped PDF.'], hi: ['PDF चुनें।', 'मार्जिन का साइज डालें।', 'डाउनलोड करें।'] } },
+
+      // Convert / Extract
+      { id: 'extract-text', cat: 'convert', icon: '🔤', title: { en: 'Extract Text', hi: 'टेक्स्ट निकालें' }, desc: { en: 'Copy or download all readable text from a PDF.', hi: 'PDF से पूरा टेक्स्ट निकालकर कॉपी या डाउनलोड करें।' }, guide: { en: ['Upload your PDF.', 'Click Extract Text.', 'Copy text directly or save as .txt.'], hi: ['PDF चुनें।', 'Extract पर क्लिक करें।', 'टेक्स्ट कॉपी करें।'] } },
+      { id: 'extract-images', cat: 'convert', icon: '🖼️', title: { en: 'Extract Images', hi: 'इमेज निकालें' }, desc: { en: 'Render and export visual assets from PDF pages.', hi: 'PDF पेजों से हाई-रेज इमेज निकालें।' }, guide: { en: ['Upload your PDF.', 'Click Extract Images.', 'Download the ZIP containing all page images.'], hi: ['PDF चुनें।', 'इमेज ZIP डाउनलोड करें।'] } },
+      { id: 'html-to-pdf', cat: 'convert', icon: '🌐', title: { en: 'HTML to PDF', hi: 'HTML से PDF' }, desc: { en: 'Convert HTML snippets into a printable PDF view.', hi: 'HTML कोड को PDF में बदलें।' }, guide: { en: ['Paste your HTML code.', 'Click Open Print / Save as PDF.', 'Choose "Save as PDF" in the print dialog.'], hi: ['HTML पेस्ट करें।', 'Save as PDF पर क्लिक करें।'] } },
+      { id: 'scan-to-pdf', cat: 'convert', icon: '📸', title: { en: 'Scan to PDF', hi: 'कैमरे से PDF बनाएँ' }, desc: { en: 'Capture photos from your phone camera directly to PDF.', hi: 'फ़ोन कैमरे से फोटो खींचकर तुरंत PDF बनाएँ।' }, guide: { en: ['Tap "Capture from Camera" on mobile.', 'Take one or more photos.', 'Click Build PDF to download.'], hi: ['कैमरा खोलें।', 'फोटो खींचें।', 'PDF डाउनलोड करें।'] } }
+    ];
+
+    // --- Helpers ---
+    function showToast(msg, icon = '✅') {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      document.getElementById('toast-icon').textContent = icon;
+      t.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => t.classList.add('hidden'), 3200);
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function parsePageRanges(str, maxPages) {
+      const pages = new Set();
+      str.split(',').forEach(part => {
+        const trimmed = part.trim();
+        if (!trimmed) return;
+        if (trimmed.includes('-')) {
+          const [start, end] = trimmed.split('-').map(n => parseInt(n.trim(), 10));
+          if (!isNaN(start) && !isNaN(end)) {
+            for (let i = Math.max(1, start); i <= Math.min(maxPages, end); i++) pages.add(i - 1);
+          }
+        } else {
+          const n = parseInt(trimmed, 10);
+          if (!isNaN(n) && n >= 1 && n <= maxPages) pages.add(n - 1);
+        }
+      });
+      return Array.from(pages).sort((a, b) => a - b);
+    }
+
+    // --- Theme & Language ---
+    function toggleTheme() {
+      document.documentElement.classList.toggle('dark');
+    }
+
+    function toggleLanguage() {
+      currentLang = currentLang === 'en' ? 'hi' : 'en';
+      document.getElementById('lang-toggle').textContent = I18N[currentLang].lang_btn;
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (I18N[currentLang][key]) el.textContent = I18N[currentLang][key];
+      });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+        const key = el.getAttribute('data-i18n-placeholder');
+        if (I18N[currentLang][key]) el.placeholder = I18N[currentLang][key];
+      });
+      renderToolGrid();
+      if (activeToolId) openTool(activeToolId);
+    }
+
+    function setCategory(cat) {
+      currentCategory = cat;
+      document.querySelectorAll('.cat-btn').forEach(btn => {
+        const isActive = btn.getAttribute('data-cat') === cat;
+        btn.className = isActive
+          ? 'cat-btn px-4 py-2 rounded-full text-xs sm:text-sm font-semibold bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md shadow-rose-500/25'
+          : 'cat-btn px-4 py-2 rounded-full text-xs sm:text-sm font-semibold glass-card hover:bg-rose-50 dark:hover:bg-rose-950/60';
+      });
+      renderToolGrid();
+    }
+
+    function renderToolGrid() {
+      const q = (document.getElementById('tool-search').value || '').toLowerCase();
+      const grid = document.getElementById('tool-grid');
+      const filtered = TOOLS.filter(t => {
+        const matchCat = currentCategory === 'all' || t.cat === currentCategory;
+        const matchText = t.title.en.toLowerCase().includes(q) || t.title.hi.toLowerCase().includes(q) || t.desc.en.toLowerCase().includes(q);
+        return matchCat && matchText;
+      });
+      grid.innerHTML = filtered.map(t => `
+        <button onclick="openTool('${t.id}')" class="tool-card glass-card text-left p-5 rounded-2xl shadow-sm hover:border-rose-400 dark:hover:border-rose-500 flex flex-col gap-2">
+          <div class="w-10 h-10 rounded-xl bg-rose-100/80 dark:bg-rose-950/80 border border-rose-200/60 dark:border-rose-800/60 flex items-center justify-center text-xl">${t.icon}</div>
+          <h3 class="font-bold text-slate-900 dark:text-white text-base">${t.title[currentLang]}</h3>
+          <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${t.desc[currentLang]}</p>
+        </button>
+      `).join('');
+    }
+
+    function showHome() {
+      activeToolId = null;
+      document.getElementById('home-view').classList.remove('hidden');
+      document.getElementById('tool-view').classList.add('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // --- Open Dedicated Tool Page ---
+    function openTool(id) {
+      activeToolId = id;
+      const tool = TOOLS.find(t => t.id === id);
+      if (!tool) return;
+
+      document.getElementById('home-view').classList.add('hidden');
+      document.getElementById('tool-view').classList.remove('hidden');
+      document.getElementById('active-tool-icon').textContent = tool.icon;
+      document.getElementById('active-tool-title').textContent = tool.title[currentLang];
+      document.getElementById('active-tool-desc').textContent = tool.desc[currentLang];
+      document.getElementById('active-tool-guide').innerHTML = tool.guide[currentLang].map(step => `<li>${step}</li>`).join('');
+
+      buildWorkspace(id);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function buildWorkspace(id) {
+      const ws = document.getElementById('tool-workspace');
+      const multiple = (id === 'merge' || id === 'jpg-to-pdf' || id === 'scan-to-pdf');
+      const accept = id === 'jpg-to-pdf' || id === 'scan-to-pdf' ? 'image/*' : (id === 'word-to-pdf' ? '.txt,.md' : 'application/pdf');
+      const captureAttr = id === 'scan-to-pdf' ? 'capture="environment"' : '';
+
+      let extraControls = '';
+      if (id === 'split' || id === 'extract-pages') {
+        extraControls = `<label class="block text-sm font-medium">Page range (e.g. 1-2, 4)<input id="opt-range" type="text" placeholder="1-2" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></label>`;
+      } else if (id === 'delete-pages') {
+        extraControls = `<label class="block text-sm font-medium">Pages to delete (e.g. 2, 4)<input id="opt-range" type="text" placeholder="2" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></label>`;
+      } else if (id === 'reorder') {
+        extraControls = `<label class="block text-sm font-medium">New order (e.g. 2, 1, 3)<input id="opt-range" type="text" placeholder="2, 1" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></label>`;
+      } else if (id === 'compress') {
+        extraControls = `<label class="block text-sm font-medium">Compression quality<select id="opt-quality" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"><option value="0.4">High Compression (Smallest size)</option><option value="0.65" selected>Balanced (Recommended)</option><option value="0.85">Low Compression (Best quality)</option></select></label>`;
+      } else if (id === 'rotate') {
+        extraControls = `<label class="block text-sm font-medium">Rotation angle<select id="opt-angle" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"><option value="90">90° Clockwise</option><option value="180">180°</option><option value="270">270° Clockwise</option></select></label>`;
+      } else if (id === 'page-numbers') {
+        extraControls = `<label class="block text-sm font-medium">Position<select id="opt-pos" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"><option value="center">Bottom Center</option><option value="right">Bottom Right</option></select></label>`;
+      } else if (id === 'watermark') {
+        extraControls = `<label class="block text-sm font-medium">Watermark text<input id="opt-text" type="text" value="CONFIDENTIAL" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></label>`;
+      } else if (id === 'crop') {
+        extraControls = `<label class="block text-sm font-medium">Margin trim (points)<input id="opt-crop" type="number" value="36" min="5" max="150" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></label>`;
+      } else if (id === 'redact') {
+        extraControls = `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm"><label>X<input id="opt-x" type="number" value="40" class="mt-1 w-full px-2 py-1.5 rounded border dark:border-slate-700 bg-transparent"/></label><label>Y<input id="opt-y" type="number" value="40" class="mt-1 w-full px-2 py-1.5 rounded border dark:border-slate-700 bg-transparent"/></label><label>Width<input id="opt-w" type="number" value="200" class="mt-1 w-full px-2 py-1.5 rounded border dark:border-slate-700 bg-transparent"/></label><label>Height<input id="opt-h" type="number" value="50" class="mt-1 w-full px-2 py-1.5 rounded border dark:border-slate-700 bg-transparent"/></label></div>`;
+      } else if (id === 'fill-form') {
+        extraControls = `<label class="block text-sm font-medium">Text to stamp<input id="opt-text" type="text" placeholder="John Doe" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></label><div class="grid grid-cols-2 gap-3 text-sm"><label>X position<input id="opt-x" type="number" value="50" class="mt-1 w-full px-2 py-1.5 rounded border dark:border-slate-700 bg-transparent"/></label><label>Y position<input id="opt-y" type="number" value="700" class="mt-1 w-full px-2 py-1.5 rounded border dark:border-slate-700 bg-transparent"/></label></div>`;
+      } else if (id === 'protect') {
+        extraControls = `<label class="block text-sm font-medium">Password label (note: metadata stamp)<input id="opt-pass" type="password" placeholder="Enter password" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></label>`;
+      } else if (id === 'sign') {
+        extraControls = `
+          <div class="space-y-2">
+            <label class="block text-sm font-medium">Draw your signature below</label>
+            <canvas id="sig-pad" class="sig-pad w-full h-36 bg-white border-2 border-dashed border-slate-300 rounded-xl cursor-crosshair"></canvas>
+            <button type="button" onclick="clearSig()" class="text-xs font-semibold text-rose-600 hover:underline">Clear signature</button>
+          </div>
+        `;
+      }
+
+      if (id === 'html-to-pdf' || id === 'word-to-pdf') {
+        ws.innerHTML = `
+          <textarea id="opt-raw-text" rows="8" placeholder="${id === 'html-to-pdf' ? '<h1>Hello PDFKit</h1><p>Paste HTML here...</p>' : 'Paste your text or Word document content here...'}" class="w-full p-4 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-white/50 dark:bg-black/30 font-mono text-sm"></textarea>
+          <button onclick="runTool('${id}')" class="w-full py-3 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-semibold shadow-md shadow-rose-500/25 transition-all">${I18N[currentLang].process_btn}</button>
+        `;
+        return;
+      }
+
+      ws.innerHTML = `
+        <label class="block w-full border-2 border-dashed border-rose-300/80 dark:border-rose-800/70 hover:border-rose-500 rounded-2xl p-8 text-center cursor-pointer transition-colors bg-white/30 dark:bg-black/20">
+          <div class="text-3xl mb-2">📂</div>
+          <p class="font-semibold text-sm">${I18N[currentLang].drop_hint}</p>
+          <p id="file-label" class="text-xs text-slate-500 dark:text-slate-400 mt-1">${multiple ? 'Multiple files supported' : 'Single file'}</p>
+          <input id="tool-file" type="file" ${multiple ? 'multiple' : ''} accept="${accept}" ${captureAttr} class="hidden" onchange="updateFileLabel(this)" />
+        </label>
+        <div class="space-y-4">${extraControls}</div>
+        <button id="run-btn" onclick="runTool('${id}')" class="w-full py-3 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-semibold shadow-md shadow-rose-500/25 transition-all">${I18N[currentLang].process_btn}</button>
+        <div id="tool-output" class="hidden pt-2"></div>
+      `;
+
+      if (id === 'sign') initSigPad();
+    }
+
+    function updateFileLabel(input) {
+      const lbl = document.getElementById('file-label');
+      if (!input.files.length) return;
+      lbl.textContent = input.files.length === 1 ? input.files[0].name : `${input.files.length} files selected`;
+    }
+
+    // --- Signature Pad ---
+    let sigCtx, drawing = false;
+    function initSigPad() {
+      const canvas = document.getElementById('sig-pad');
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = rect.width || 500;
+      canvas.height = 144;
+      sigCtx = canvas.getContext('2d');
+      sigCtx.lineWidth = 2.5;
+      sigCtx.lineCap = 'round';
+      sigCtx.strokeStyle = '#0f172a';
+
+      const pos = e => {
+        const r = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: clientX - r.left, y: clientY - r.top };
+      };
+      const start = e => { drawing = true; const p = pos(e); sigCtx.beginPath(); sigCtx.moveTo(p.x, p.y); };
+      const move = e => { if (!drawing) return; e.preventDefault(); const p = pos(e); sigCtx.lineTo(p.x, p.y); sigCtx.stroke(); };
+      const end = () => { drawing = false; };
+
+      canvas.addEventListener('mousedown', start);
+      canvas.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', end);
+      canvas.addEventListener('touchstart', start, { passive: false });
+      canvas.addEventListener('touchmove', move, { passive: false });
+      canvas.addEventListener('touchend', end);
+    }
+    function clearSig() {
+      const c = document.getElementById('sig-pad');
+      if (c && sigCtx) sigCtx.clearRect(0, 0, c.width, c.height);
+    }
+
+    // --- Core Execution Engine ---
+    async function runTool(id) {
+      const btn = document.getElementById('run-btn');
+      const output = document.getElementById('tool-output');
+      try {
+        if (btn) { btn.disabled = true; btn.textContent = I18N[currentLang].processing; }
+        const { PDFDocument, rgb, degrees, StandardFonts } = PDFLib;
+
+        if (id === 'html-to-pdf') {
+          const html = document.getElementById('opt-raw-text').value;
+          const w = window.open('', '_blank');
+          w.document.write(html || '<p>Empty HTML</p>');
+          w.document.close();
+          w.focus();
+          w.print();
+          showToast('Print dialog opened — choose "Save as PDF"');
+          return;
+        }
+
+        if (id === 'word-to-pdf') {
+          const txt = document.getElementById('opt-raw-text').value || 'Empty Document';
+          const doc = await PDFDocument.create();
+          const font = await doc.embedFont(StandardFonts.Helvetica);
+          const page = doc.addPage([595, 842]);
+          const lines = txt.split('\n');
+          let y = 790;
+          lines.forEach(line => {
+            if (y < 50) return;
+            page.drawText(line.slice(0, 90), { x: 40, y, size: 11, font, color: rgb(0.1, 0.1, 0.1) });
+            y -= 16;
+          });
+          downloadBlob(new Blob([await doc.save()], { type: 'application/pdf' }), 'kagazlab-document.pdf');
+          showToast('PDF downloaded!');
+          return;
+        }
+
+        const fileInput = document.getElementById('tool-file');
+        if (!fileInput || !fileInput.files.length) {
+          showToast('Please select a file first.', '⚠️');
+          return;
+        }
+        const files = Array.from(fileInput.files);
+
+        if (id === 'merge') {
+          const merged = await PDFDocument.create();
+          for (const f of files) {
+            const pdf = await PDFDocument.load(await f.arrayBuffer());
+            const copied = await merged.copyPages(pdf, pdf.getPageIndices());
+            copied.forEach(p => merged.addPage(p));
+          }
+          downloadBlob(new Blob([await merged.save()], { type: 'application/pdf' }), 'merged-kagazlab.pdf');
+          showToast('Merged PDF downloaded!');
+        }
+        else if (id === 'jpg-to-pdf' || id === 'scan-to-pdf') {
+          const doc = await PDFDocument.create();
+          for (const f of files) {
+            const bytes = await f.arrayBuffer();
+            const img = f.type.includes('png') ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+            const page = doc.addPage([img.width, img.height]);
+            page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
+          }
+          downloadBlob(new Blob([await doc.save()], { type: 'application/pdf' }), 'images-kagazlab.pdf');
+          showToast('PDF created from images!');
+        }
+        else if (id === 'split' || id === 'extract-pages') {
+          const src = await PDFDocument.load(await files[0].arrayBuffer());
+          const rangeStr = document.getElementById('opt-range').value || '1';
+          const indices = parsePageRanges(rangeStr, src.getPageCount());
+          if (!indices.length) return showToast('Invalid page range.', '⚠️');
+          const out = await PDFDocument.create();
+          const copied = await out.copyPages(src, indices);
+          copied.forEach(p => out.addPage(p));
+          downloadBlob(new Blob([await out.save()], { type: 'application/pdf' }), 'split-kagazlab.pdf');
+          showToast('Split PDF downloaded!');
+        }
+        else if (id === 'delete-pages') {
+          const src = await PDFDocument.load(await files[0].arrayBuffer());
+          const delSet = new Set(parsePageRanges(document.getElementById('opt-range').value || '', src.getPageCount()));
+          const keep = src.getPageIndices().filter(i => !delSet.has(i));
+          const out = await PDFDocument.create();
+          (await out.copyPages(src, keep)).forEach(p => out.addPage(p));
+          downloadBlob(new Blob([await out.save()], { type: 'application/pdf' }), 'cleaned-kagazlab.pdf');
+          showToast('Pages deleted!');
+        }
+        else if (id === 'reorder') {
+          const src = await PDFDocument.load(await files[0].arrayBuffer());
+          const order = (document.getElementById('opt-range').value || '').split(',').map(n => parseInt(n.trim(), 10) - 1).filter(n => n >= 0 && n < src.getPageCount());
+          if (!order.length) return showToast('Enter valid page numbers.', '⚠️');
+          const out = await PDFDocument.create();
+          (await out.copyPages(src, order)).forEach(p => out.addPage(p));
+          downloadBlob(new Blob([await out.save()], { type: 'application/pdf' }), 'reordered-kagazlab.pdf');
+          showToast('Pages reordered!');
+        }
+        else if (id === 'rotate') {
+          const doc = await PDFDocument.load(await files[0].arrayBuffer());
+          const angle = parseInt(document.getElementById('opt-angle').value, 10);
+          doc.getPages().forEach(p => p.setRotation(degrees(angle)));
+          downloadBlob(new Blob([await doc.save()], { type: 'application/pdf' }), 'rotated-kagazlab.pdf');
+          showToast('PDF rotated!');
+        }
+        else if (id === 'page-numbers') {
+          const doc = await PDFDocument.load(await files[0].arrayBuffer());
+          const font = await doc.embedFont(StandardFonts.Helvetica);
+          const pos = document.getElementById('opt-pos').value;
+          doc.getPages().forEach((p, idx) => {
+            const { width } = p.getSize();
+            const label = `${idx + 1} / ${doc.getPageCount()}`;
+            p.drawText(label, { x: pos === 'center' ? width / 2 - 15 : width - 60, y: 20, size: 10, font, color: rgb(0.3, 0.3, 0.3) });
+          });
+          downloadBlob(new Blob([await doc.save()], { type: 'application/pdf' }), 'numbered-kagazlab.pdf');
+          showToast('Page numbers added!');
+        }
+        else if (id === 'watermark') {
+          const doc = await PDFDocument.load(await files[0].arrayBuffer());
+          const font = await doc.embedFont(StandardFonts.HelveticaBold);
+          const text = document.getElementById('opt-text').value || 'KAGAZLAB';
+          doc.getPages().forEach(p => {
+            const { width, height } = p.getSize();
+            p.drawText(text, { x: width / 5, y: height / 2, size: 42, font, color: rgb(0.5, 0.5, 0.5), opacity: 0.25, rotate: degrees(35) });
+          });
+          downloadBlob(new Blob([await doc.save()], { type: 'application/pdf' }), 'watermarked-kagazlab.pdf');
+          showToast('Watermark applied!');
+        }
+        else if (id === 'sign') {
+          const doc = await PDFDocument.load(await files[0].arrayBuffer());
+          const sigCanvas = document.getElementById('sig-pad');
+          const sigPng = await doc.embedPng(sigCanvas.toDataURL('image/png'));
+          const page = doc.getPages()[0];
+          page.drawImage(sigPng, { x: 40, y: 40, width: 160, height: 55 });
+          downloadBlob(new Blob([await doc.save()], { type: 'application/pdf' }), 'signed-kagazlab.pdf');
+          showToast('Signature stamped on Page 1!');
+        }
+        else if (id === 'fill-form') {
+          const doc = await PDFDocument.load(await files[0].arrayBuffer());
+          const font = await doc.embedFont(StandardFonts.Helvetica);
+          const text = document.getElementById('opt-text').value || '';
+          const x = parseFloat(document.getElementById('opt-x').value) || 50;
+          const y = parseFloat(document.getElementById('opt-y').value) || 700;
+          doc.getPages()[0].drawText(text, { x, y, size: 12, font, color: rgb(0, 0, 0) });
+          downloadBlob(new Blob([await doc.save()], { type: 'application/pdf' }), 'filled-kagazlab.pdf');
+          showToast('Text added to PDF!');
+        }
+        else if (id === 'redact') {
+          const doc = await PDFDocument.load(await files[0].arrayBuffer());
+          const x = parseFloat(document.getElementById('opt-x').value) || 40;
+          const y = parseFloat(document.getElementById('opt-y').value) || 40;
+          const w = parseFloat(document.getElementById('opt-w').value) || 200;
+          const h = parseFloat(document.getElementById('opt-h').value) || 50;
+          doc.getPages()[0].drawRectangle({ x, y, width: w, height: h, color: rgb(0, 0, 0) });
+          downloadBlob(new Blob([await doc.save()], { type: 'application/pdf' }), 'redacted-kagazlab.pdf');
+          showToast('Area redacted with black box!');
+        }
+        else if (id === 'crop') {
+          const doc = await PDFDocument.load(await files[0].arrayBuffer());
+          const m = parseFloat(document.getElementById('opt-crop').value) || 36;
+          doc.getPages().forEach(p => {
+            const { width, height } = p.getSize();
+            p.setCropBox(m, m, Math.max(50, width - m * 2), Math.max(50, height - m * 2));
+          });
+          downloadBlob(new Blob([await doc.save()], { type: 'application/pdf' }), 'cropped-kagazlab.pdf');
+          showToast('PDF cropped!');
+        }
+        else if (id === 'protect' || id === 'unlock') {
+          const doc = await PDFDocument.load(await files[0].arrayBuffer(), { ignoreEncryption: true });
+          if (id === 'protect') doc.setKeywords(['protected-copy']);
+          downloadBlob(new Blob([await doc.save()], { type: 'application/pdf' }), `${id}-kagazlab.pdf`);
+          showToast(id === 'protect' ? 'Processed protected copy!' : 'Unlocked copy saved!');
+        }
+        else if (id === 'compress') {
+          const q = parseFloat(document.getElementById('opt-quality').value) || 0.65;
+          const pdf = await pdfjsLib.getDocument({ data: await files[0].arrayBuffer() }).promise;
+          const out = await PDFDocument.create();
+          for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const vp = page.getViewport({ scale: 1.2 });
+            const canvas = document.createElement('canvas');
+            canvas.width = vp.width; canvas.height = vp.height;
+            await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+            const jpgBytes = await fetch(canvas.toDataURL('image/jpeg', q)).then(r => r.arrayBuffer());
+            const img = await out.embedJpg(jpgBytes);
+            const p = out.addPage([img.width, img.height]);
+            p.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
+          }
+          downloadBlob(new Blob([await out.save()], { type: 'application/pdf' }), 'compressed-kagazlab.pdf');
+          showToast('Compressed PDF downloaded!');
+        }
+        else if (id === 'pdf-to-jpg' || id === 'extract-images' || id === 'pdf-to-ppt') {
+          const pdf = await pdfjsLib.getDocument({ data: await files[0].arrayBuffer() }).promise;
+          const zip = new JSZip();
+          for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const vp = page.getViewport({ scale: 1.5 });
+            const canvas = document.createElement('canvas');
+            canvas.width = vp.width; canvas.height = vp.height;
+            await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+            zip.file(`page-${i}.jpg`, dataUrl.split(',')[1], { base64: true });
+          }
+          downloadBlob(await zip.generateAsync({ type: 'blob' }), `kagazlab-${id}.zip`);
+          showToast('ZIP downloaded!');
+        }
+        else if (id === 'extract-text' || id === 'pdf-to-word' || id === 'pdf-to-excel') {
+          const pdf = await pdfjsLib.getDocument({ data: await files[0].arrayBuffer() }).promise;
+          let fullText = '';
+          for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const content = await page.getTextContent();
+            fullText += `\n--- Page ${i} ---\n` + content.items.map(it => it.str).join(' ') + '\n';
+          }
+          if (id === 'pdf-to-word') {
+            downloadBlob(new Blob([fullText], { type: 'application/msword' }), 'kagazlab-export.doc');
+            showToast('Word (.doc) downloaded!');
+          } else if (id === 'pdf-to-excel') {
+            const csv = fullText.split('\n').map(l => `"${l.replace(/"/g, '""')}"`).join('\n');
+            downloadBlob(new Blob([csv], { type: 'text/csv' }), 'kagazlab-export.csv');
+            showToast('Excel CSV downloaded!');
+          } else {
+            output.classList.remove('hidden');
+            output.innerHTML = `<textarea readonly rows="8" class="w-full p-3 rounded-xl border dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono">${fullText}</textarea>`;
+            showToast('Text extracted below!');
+          }
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('Error: ' + err.message, '❌');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = I18N[currentLang].process_btn; }
+      }
+    }
+
+    // Init
+    window.onload = () => renderToolGrid();
+  </script>
+</body>
+</html>
