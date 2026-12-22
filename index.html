@@ -4,6 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PDFKit — Free, Private, Red Glass PDF Tools</title>
+  <meta name="description" content="PDFKit — 25 free PDF tools that run entirely in your browser. Merge, split, compress, convert, sign, protect and redact PDFs. No signup, no uploads, no watermarks. English & Hindi." />
+  <meta name="theme-color" content="#e11d48" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23e11d48'/%3E%3Cpath d='M7 4h6l4 4v12H7z' fill='white' fill-opacity='.92'/%3E%3Cpath d='M13 4v4h4' fill='%23fecdd3'/%3E%3Cpath d='M9.5 13h5M9.5 16h3.5' stroke='%23e11d48' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="PDFKit" />
+  <meta property="og:title" content="PDFKit — Free, Private PDF Tools in Your Browser" />
+  <meta property="og:description" content="Merge, split, compress, convert, sign, protect and redact PDFs — 100% free, no signup, files never leave your browser. English & Hindi." />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="PDFKit — Free, Private PDF Tools in Your Browser" />
+  <meta name="twitter:description" content="25 free PDF tools, processed locally in your browser. No signup, no uploads, no watermarks." />
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -31,8 +41,15 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <!-- pdf-lib for PDF creation & manipulation -->
   <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
-  <!-- pdf.js for rendering & text extraction -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- pdf.js 4.2.67 for rendering & text extraction (ES module; 3.11.174 had CVE-2024-4367) -->
+  <script type="module">
+    window.__pdfjsReady = import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.min.mjs')
+      .then(lib => {
+        lib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.worker.min.mjs';
+        window.pdfjsLib = lib;
+        return lib;
+      });
+  </script>
   <!-- JSZip for downloading multiple images/files -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <style>
@@ -195,9 +212,31 @@
   </footer>
 
   <script>
-    // Configure pdf.js worker
-    if (window.pdfjsLib) {
-      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    // pdf.js loads as an ES module (see <head>); await this before using it.
+    async function ensurePdfJs() {
+      if (window.pdfjsLib) return window.pdfjsLib;
+      if (!window.__pdfjsReady) throw new Error('PDF engine failed to load. Check your connection and refresh.');
+      try { return await window.__pdfjsReady; }
+      catch (e) { throw new Error('PDF engine failed to load. Check your connection and refresh.'); }
+    }
+    async function openPdf(bytes, password) {
+      const lib = await ensurePdfJs();
+      return lib.getDocument({
+        data: bytes,
+        password: password || undefined,
+        cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/cmaps/',
+        cMapPacked: true,
+        standardFontDataUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/standard_fonts/'
+      }).promise;
+    }
+    // @cantoo/pdf-lib (pdf-lib fork with real AES-256 encryption), loaded on demand
+    let _cantooPromise = null;
+    function loadCantoo() {
+      if (!_cantooPromise) {
+        _cantooPromise = import('https://cdn.jsdelivr.net/npm/@cantoo/pdf-lib@2.11.1/+esm')
+          .catch(e => { _cantooPromise = null; throw new Error('Encryption engine failed to load. Check your connection and try again.'); });
+      }
+      return _cantooPromise;
     }
 
     // --- State ---
@@ -264,31 +303,31 @@
       // Core
       { id: 'merge', cat: 'core', icon: '📑', title: { en: 'Merge PDF', hi: 'PDF जोड़ें (Merge)' }, desc: { en: 'Combine multiple PDFs into one single file in order.', hi: 'कई PDF फाइलों को मिलाकर एक PDF बनाएं।' }, guide: { en: ['Select 2 or more PDF files.', 'Click Merge & Download.', 'Your combined PDF downloads instantly with no watermark.'], hi: ['2 या उससे अधिक PDF फाइल चुनें।', 'Merge बटन पर क्लिक करें।', 'आपकी नई PDF तुरंत डाउनलोड हो जाएगी।'] } },
       { id: 'split', cat: 'core', icon: '✂️', title: { en: 'Split PDF', hi: 'PDF अलग करें (Split)' }, desc: { en: 'Separate a PDF by page range (e.g. 1-3, 5).', hi: 'पेज रेंज (जैसे 1-3, 5) के हिसाब से PDF अलग करें।' }, guide: { en: ['Upload one PDF file.', 'Enter the page range you want to keep (e.g. 1-2, 4).', 'Download the new split PDF.'], hi: ['एक PDF फाइल चुनें।', 'पेज रेंज लिखें (जैसे 1-2, 4)।', 'नई PDF डाउनलोड करें।'] } },
-      { id: 'compress', cat: 'core', icon: '🗜️', title: { en: 'Compress PDF', hi: 'PDF का साइज कम करें' }, desc: { en: 'Reduce PDF size with selectable image quality.', hi: 'क्वालिटी चुनकर PDF का साइज कम करें।' }, guide: { en: ['Select a PDF file.', 'Choose compression quality (Low, Medium, High).', 'Pages are re-encoded locally to reduce file size.'], hi: ['PDF फाइल चुनें।', 'क्वालिटी चुनें।', 'फाइल का साइज कम होकर डाउनलोड हो जाएगी।'] } },
+      { id: 'compress', cat: 'core', icon: '🗜️', title: { en: 'Compress PDF', hi: 'PDF का साइज कम करें' }, desc: { en: 'Reduce PDF size by re-encoding pages as images. Note: text becomes an image — it will no longer be selectable or searchable.', hi: 'पेजों को इमेज में बदलकर PDF का साइज कम करें। ध्यान दें: टेक्स्ट इमेज बन जाएगा — select/search नहीं होगा।' }, guide: { en: ['Select a PDF file.', 'Choose compression quality (Low, Medium, High).', 'Pages are re-encoded as images locally. Text will no longer be selectable/searchable.', 'If the result would be bigger than your original, you get the original file back instead.'], hi: ['PDF फाइल चुनें।', 'क्वालिटी चुनें।', 'पेज इमेज बन जाएंगे, टेक्स्ट select/search नहीं होगा।', 'अगर साइज बढ़ रहा हो तो original फाइल ही वापस मिलेगी।'] } },
       { id: 'pdf-to-jpg', cat: 'core', icon: '🖼️', title: { en: 'PDF to JPG', hi: 'PDF से JPG' }, desc: { en: 'Convert every PDF page into high-quality JPG images (ZIP).', hi: 'PDF के हर पेज को JPG इमेज में बदलें।' }, guide: { en: ['Choose a PDF file.', 'Click Convert to render every page as JPG.', 'Download all images inside a single ZIP file.'], hi: ['PDF फाइल चुनें।', 'Convert पर क्लिक करें।', 'सभी इमेज ZIP फाइल में डाउनलोड करें।'] } },
       { id: 'jpg-to-pdf', cat: 'core', icon: '📷', title: { en: 'JPG to PDF', hi: 'JPG से PDF' }, desc: { en: 'Turn one or more JPG/PNG images into a PDF.', hi: 'एक या कई JPG/PNG फोटो को PDF में बदलें।' }, guide: { en: ['Select one or more images.', 'Click Create PDF.', 'Download your clean image PDF.'], hi: ['फोटो चुनें।', 'Create PDF पर क्लिक करें।', 'PDF डाउनलोड करें।'] } },
       { id: 'rotate', cat: 'core', icon: '🔄', title: { en: 'Rotate PDF', hi: 'PDF घुमाएँ (Rotate)' }, desc: { en: 'Rotate all pages by 90°, 180°, or 270°.', hi: 'सभी पेजों को 90°, 180° या 270° घुमाएँ।' }, guide: { en: ['Select your PDF.', 'Choose the rotation angle.', 'Download the rotated PDF.'], hi: ['PDF चुनें।', 'एंगल चुनें।', 'घूमी हुई PDF डाउनलोड करें।'] } },
       { id: 'delete-pages', cat: 'core', icon: '🗑️', title: { en: 'Delete Pages', hi: 'पेज हटाएँ' }, desc: { en: 'Remove unwanted pages from your PDF.', hi: 'PDF से गैर-ज़रूरी पेज हटाएँ।' }, guide: { en: ['Select your PDF.', 'Enter page numbers to delete (e.g. 2, 4).', 'Download the cleaned PDF.'], hi: ['PDF चुनें।', 'हटाने वाले पेज नंबर लिखें (जैसे 2, 4)।', 'नई PDF डाउनलोड करें।'] } },
       { id: 'extract-pages', cat: 'core', icon: '📤', title: { en: 'Extract Pages', hi: 'पेज निकालें' }, desc: { en: 'Pull out specific pages into a new PDF.', hi: 'चुनिंदा पेजों को एक नई PDF में निकालें।' }, guide: { en: ['Upload your PDF.', 'Specify pages to extract (e.g. 1, 3-5).', 'Download the extracted PDF.'], hi: ['PDF चुनें।', 'निकालने वाले पेज लिखें।', 'नई PDF डाउनलोड करें।'] } },
       { id: 'reorder', cat: 'core', icon: '↕️', title: { en: 'Reorder Pages', hi: 'पेज का क्रम बदलें' }, desc: { en: 'Rearrange PDF pages in any custom order.', hi: 'पेजों को अपनी पसंद के क्रम में लगाएँ।' }, guide: { en: ['Upload your PDF.', 'Enter the new order (e.g. 3, 1, 2).', 'Download the reordered PDF.'], hi: ['PDF चुनें।', 'नया क्रम लिखें (जैसे 3, 1, 2)।', 'नई PDF डाउनलोड करें।'] } },
-      { id: 'pdf-to-word', cat: 'core', icon: '📝', title: { en: 'PDF to Word (.doc)', hi: 'PDF से Word' }, desc: { en: 'Extract text into an editable Word-compatible file.', hi: 'PDF से टेक्स्ट निकालकर Word फाइल बनाएँ।' }, guide: { en: ['Select a text-based PDF.', 'Click Convert to extract structured text.', 'Open the downloaded .doc file in Word or Google Docs.'], hi: ['PDF चुनें।', 'Convert पर क्लिक करें।', 'डाउनलोड हुई .doc फाइल Word में खोलें।'] } },
+      { id: 'pdf-to-word', cat: 'core', icon: '📝', title: { en: 'PDF to Word (Text .doc)', hi: 'PDF से Word (टेक्स्ट .doc)' }, desc: { en: 'Extract plain text into a .doc file. Formatting, tables and images are not preserved — text only.', hi: 'सिर्फ़ plain टेक्स्ट .doc फाइल में निकालें। Formatting, table और images नहीं रहेंगी।' }, guide: { en: ['Select a text-based PDF.', 'Click Convert to extract the plain text.', 'Open the downloaded .doc in Word or Google Docs. Formatting is not preserved.'], hi: ['PDF चुनें।', 'Convert पर क्लिक करें।', '.doc फाइल Word में खोलें। Formatting नहीं रहेगी।'] } },
       { id: 'word-to-pdf', cat: 'core', icon: '📄', title: { en: 'Word / Text to PDF', hi: 'Word / टेक्स्ट से PDF' }, desc: { en: 'Convert plain text or pasted Word content to PDF.', hi: 'टेक्स्ट या Word सामग्री को PDF में बदलें।' }, guide: { en: ['Paste your text or upload a .txt/.md file.', 'Click Generate PDF.', 'Download your neatly formatted PDF.'], hi: ['टेक्स्ट पेस्ट करें या फाइल चुनें।', 'Generate PDF पर क्लिक करें।', 'PDF डाउनलोड करें।'] } },
-      { id: 'pdf-to-excel', cat: 'core', icon: '📊', title: { en: 'PDF to Excel (.csv)', hi: 'PDF से Excel' }, desc: { en: 'Extract PDF lines into a CSV spreadsheet for Excel.', hi: 'PDF डेटा को Excel के लिए CSV फाइल में बदलें।' }, guide: { en: ['Select your PDF.', 'Click Extract CSV.', 'Open the .csv file in Microsoft Excel or Sheets.'], hi: ['PDF चुनें।', 'Extract CSV पर क्लिक करें।', 'Excel में खोलें।'] } },
-      { id: 'pdf-to-ppt', cat: 'core', icon: '📽️', title: { en: 'PDF to PowerPoint', hi: 'PDF से PowerPoint' }, desc: { en: 'Export each PDF page as a slide-ready PNG pack.', hi: 'हर PDF पेज को स्लाइड के लिए PNG पैक में निकालें।' }, guide: { en: ['Select your PDF.', 'Download the slide images ZIP.', 'Drop slides directly into PowerPoint or Google Slides.'], hi: ['PDF चुनें।', 'ZIP डाउनलोड करें।', 'स्लाइड PowerPoint में इम्पोर्ट करें।'] } },
+      { id: 'pdf-to-excel', cat: 'core', icon: '📊', title: { en: 'PDF to Excel (CSV)', hi: 'PDF से Excel (CSV)' }, desc: { en: 'Extract PDF text lines into a one-column CSV for Excel/Sheets. Tables are not detected — each line becomes one row.', hi: 'PDF की टेक्स्ट लाइनें एक column की CSV में निकालें। Table detect नहीं होता — हर लाइन एक row बनेगी।' }, guide: { en: ['Select your PDF.', 'Click Extract CSV.', 'Open the .csv in Excel or Sheets. It is one column of text lines, not a formatted table.'], hi: ['PDF चुनें।', 'Extract CSV पर क्लिक करें।', 'CSV Excel में खोलें। यह एक column की लाइनें हैं, table नहीं।'] } },
+      { id: 'pdf-to-ppt', cat: 'core', icon: '📽️', title: { en: 'PDF to Slides (Images ZIP)', hi: 'PDF से स्लाइड इमेज (ZIP)' }, desc: { en: 'Export each page as a JPG image in a ZIP, ready to drop into PowerPoint/Slides. This is not a .pptx file.', hi: 'हर पेज को JPG इमेज बनाकर ZIP में दें, PowerPoint/Slides में डालने के लिए। यह .pptx फाइल नहीं है।' }, guide: { en: ['Select your PDF.', 'Download the ZIP of page images (JPG).', 'Insert the images into PowerPoint or Google Slides. No .pptx is created.'], hi: ['PDF चुनें।', 'पेज इमेज का ZIP डाउनलोड करें।', 'इमेज PowerPoint/Slides में डालें। .pptx नहीं बनती।'] } },
 
       // Edit & Security
       { id: 'page-numbers', cat: 'edit', icon: '🔢', title: { en: 'Add Page Numbers', hi: 'पेज नंबर जोड़ें' }, desc: { en: 'Stamp clean page numbers on every page.', hi: 'हर पेज पर साफ पेज नंबर लगाएँ।' }, guide: { en: ['Select your PDF.', 'Choose position (Bottom Center or Bottom Right).', 'Download the numbered PDF.'], hi: ['PDF चुनें।', 'जगह चुनें।', 'नई PDF डाउनलोड करें।'] } },
       { id: 'watermark', cat: 'edit', icon: '💧', title: { en: 'Add Watermark', hi: 'वॉटरमार्क लगाएँ' }, desc: { en: 'Add custom text watermark across all pages.', hi: 'सभी पेजों पर अपना टेक्स्ट वॉटरमार्क लगाएँ।' }, guide: { en: ['Upload your PDF.', 'Type your watermark text and pick opacity.', 'Download the watermarked PDF.'], hi: ['PDF चुनें।', 'वॉटरमार्क टेक्स्ट लिखें।', 'PDF डाउनलोड करें।'] } },
       { id: 'sign', cat: 'edit', icon: '✍️', title: { en: 'Sign PDF', hi: 'PDF पर साइन करें' }, desc: { en: 'Draw or upload your signature and stamp it on the PDF.', hi: 'अपने साइन बनाएँ या अपलोड करें और PDF पर लगाएँ।' }, guide: { en: ['Upload your PDF.', 'Draw your signature on the pad (or upload a PNG).', 'Stamp it onto the selected page and download.'], hi: ['PDF चुनें।', 'साइन बनाएँ या अपलोड करें।', 'पेज पर साइन लगाकर डाउनलोड करें।'] } },
       { id: 'fill-form', cat: 'edit', icon: '📋', title: { en: 'Fill PDF Form', hi: 'PDF फॉर्म भरें' }, desc: { en: 'Add custom text labels or fill notes onto a PDF.', hi: 'PDF के किसी भी हिस्से पर टेक्स्ट जोड़ें।' }, guide: { en: ['Upload your PDF.', 'Enter text and X/Y coordinates.', 'Stamp text directly onto the page.'], hi: ['PDF चुनें।', 'टेक्स्ट और जगह डालें।', 'डाउनलोड करें।'] } },
-      { id: 'protect', cat: 'edit', icon: '🔒', title: { en: 'Protect PDF', hi: 'PDF पर पासवर्ड लगाएँ' }, desc: { en: 'Lock your PDF with a password notice & metadata.', hi: 'PDF को सुरक्षित करने के लिए पासवर्ड सेटिंग।' }, guide: { en: ['Note: Full AES-256 browser encryption requires heavy WASM; this tool prepares a locked metadata copy or lets you export securely.', 'Enter a password label and download.'], hi: ['पासवर्ड सेट करें और सुरक्षित कॉपी डाउनलोड करें।'] } },
-      { id: 'unlock', cat: 'edit', icon: '🔓', title: { en: 'Unlock PDF', hi: 'PDF अनलॉक करें' }, desc: { en: 'Re-save a PDF cleanly to strip minor restrictions.', hi: 'PDF को साफ तरीके से फिर से सेव करें।' }, guide: { en: ['Upload your PDF.', 'Click Unlock & Re-save.', 'Download the unlocked copy.'], hi: ['PDF चुनें।', 'Unlock पर क्लिक करें।', 'डाउनलोड करें।'] } },
-      { id: 'redact', cat: 'edit', icon: '⬛', title: { en: 'Redact PDF', hi: 'सेंसिटिव हिस्सा काला करें' }, desc: { en: 'Cover sensitive regions with solid black boxes.', hi: 'गोपनीय जानकारी पर काला बॉक्स लगाएँ।' }, guide: { en: ['Upload your PDF.', 'Specify page and box position (X, Y, Width, Height).', 'Download the permanently masked PDF.'], hi: ['PDF चुनें।', 'बॉक्स की जगह तय करें।', 'डाउनलोड करें।'] } },
+      { id: 'protect', cat: 'edit', icon: '🔒', title: { en: 'Protect PDF', hi: 'PDF पर पासवर्ड लगाएँ' }, desc: { en: 'Encrypt your PDF with a real AES-256 password, entirely in your browser. The password will be required to open the file.', hi: 'असली AES-256 पासवर्ड से PDF encrypt करें, पूरी तरह ब्राउज़र में। फाइल खोलने के लिए पासवर्ड लगेगा।' }, guide: { en: ['Select your PDF.', 'Set a password (at least 4 characters).', 'Download the encrypted PDF. Keep the password safe — it cannot be recovered if forgotten.'], hi: ['PDF चुनें।', 'पासवर्ड सेट करें (कम से कम 4 अक्षर)।', 'Encrypted PDF डाउनलोड करें। पासवर्ड संभालकर रखें — भूल गए तो वापस नहीं मिलेगा।'] } },
+      { id: 'unlock', cat: 'edit', icon: '🔓', title: { en: 'Unlock PDF', hi: 'PDF अनलॉक करें' }, desc: { en: 'Remove the password from a PDF you own. Enter its password; the copy you download opens without one.', hi: 'अपनी PDF का पासवर्ड हटाएँ। उसका पासवर्ड डालें; डाउनलोड हुई कॉपी बिना पासवर्ड खुलेगी।' }, guide: { en: ['Select your password-protected PDF.', 'Enter its current password (leave blank only for restriction-only PDFs).', 'Download the unlocked copy. Pages are copied, so form fields/links may not carry over.'], hi: ['पासवर्ड वाली PDF चुनें।', 'उसका मौजूदा पासवर्ड डालें।', 'बिना पासवर्ड वाली कॉपी डाउनलोड करें। Form fields/links शायद न रहें।'] } },
+      { id: 'redact', cat: 'edit', icon: '⬛', title: { en: 'Redact PDF', hi: 'सेंसिटिव हिस्सा काला करें' }, desc: { en: 'Permanently black out a region on page 1. Pages are rebuilt as images, so the hidden text is truly removed — not just covered.', hi: 'पेज 1 के हिस्से को स्थायी रूप से काला करें। पेज इमेज बन जाते हैं, इसलिए छिपा टेक्स्ट सच में हट जाता है — सिर्फ़ ढका नहीं रहता।' }, guide: { en: ['Upload your PDF.', 'Set the black box position on page 1 (X, Y from bottom-left, Width, Height, in points).', 'Download the redacted PDF. All pages become images, so no text can be copied or extracted from it.'], hi: ['PDF चुनें।', 'पेज 1 पर काले बॉक्स की जगह तय करें (X, Y नीचे-बाएँ से, Width, Height)।', 'Redacted PDF डाउनलोड करें। सभी पेज इमेज बन जाएंगे, टेक्स्ट copy/extract नहीं होगा।'] } },
       { id: 'crop', cat: 'edit', icon: '📐', title: { en: 'Crop PDF', hi: 'PDF क्रॉप करें' }, desc: { en: 'Trim margins from every page of your PDF.', hi: 'PDF के चारों तरफ के मार्जिन काटें।' }, guide: { en: ['Upload your PDF.', 'Enter margin trim size in points.', 'Download the cropped PDF.'], hi: ['PDF चुनें।', 'मार्जिन का साइज डालें।', 'डाउनलोड करें।'] } },
 
       // Convert / Extract
       { id: 'extract-text', cat: 'convert', icon: '🔤', title: { en: 'Extract Text', hi: 'टेक्स्ट निकालें' }, desc: { en: 'Copy or download all readable text from a PDF.', hi: 'PDF से पूरा टेक्स्ट निकालकर कॉपी या डाउनलोड करें।' }, guide: { en: ['Upload your PDF.', 'Click Extract Text.', 'Copy text directly or save as .txt.'], hi: ['PDF चुनें।', 'Extract पर क्लिक करें।', 'टेक्स्ट कॉपी करें।'] } },
-      { id: 'extract-images', cat: 'convert', icon: '🖼️', title: { en: 'Extract Images', hi: 'इमेज निकालें' }, desc: { en: 'Render and export visual assets from PDF pages.', hi: 'PDF पेजों से हाई-रेज इमेज निकालें।' }, guide: { en: ['Upload your PDF.', 'Click Extract Images.', 'Download the ZIP containing all page images.'], hi: ['PDF चुनें।', 'इमेज ZIP डाउनलोड करें।'] } },
+      { id: 'extract-images', cat: 'convert', icon: '🖼️', title: { en: 'Pages to Images (ZIP)', hi: 'पेज से इमेज (ZIP)' }, desc: { en: 'Render every page as a JPG image in a ZIP. This exports whole pages — it does not pull out the original embedded images.', hi: 'हर पेज को JPG इमेज बनाकर ZIP में दें। यह पूरे पेज देता है — अंदर की original images अलग से नहीं निकालता।' }, guide: { en: ['Upload your PDF.', 'Click Process to render every page as JPG.', 'Download the ZIP of page images.'], hi: ['PDF चुनें।', 'Process पर क्लिक करें।', 'पेज इमेज का ZIP डाउनलोड करें।'] } },
       { id: 'html-to-pdf', cat: 'convert', icon: '🌐', title: { en: 'HTML to PDF', hi: 'HTML से PDF' }, desc: { en: 'Convert HTML snippets into a printable PDF view.', hi: 'HTML कोड को PDF में बदलें।' }, guide: { en: ['Paste your HTML code.', 'Click Open Print / Save as PDF.', 'Choose "Save as PDF" in the print dialog.'], hi: ['HTML पेस्ट करें।', 'Save as PDF पर क्लिक करें।'] } },
       { id: 'scan-to-pdf', cat: 'convert', icon: '📸', title: { en: 'Scan to PDF', hi: 'कैमरे से PDF बनाएँ' }, desc: { en: 'Capture photos from your phone camera directly to PDF.', hi: 'फ़ोन कैमरे से फोटो खींचकर तुरंत PDF बनाएँ।' }, guide: { en: ['Tap "Capture from Camera" on mobile.', 'Take one or more photos.', 'Click Build PDF to download.'], hi: ['कैमरा खोलें।', 'फोटो खींचें।', 'PDF डाउनलोड करें।'] } }
     ];
@@ -432,7 +471,9 @@
       } else if (id === 'fill-form') {
         extraControls = `<label class="block text-sm font-medium">Text to stamp<input id="opt-text" type="text" placeholder="John Doe" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></label><div class="grid grid-cols-2 gap-3 text-sm"><label>X position<input id="opt-x" type="number" value="50" class="mt-1 w-full px-2 py-1.5 rounded border dark:border-slate-700 bg-transparent"/></label><label>Y position<input id="opt-y" type="number" value="700" class="mt-1 w-full px-2 py-1.5 rounded border dark:border-slate-700 bg-transparent"/></label></div>`;
       } else if (id === 'protect') {
-        extraControls = `<label class="block text-sm font-medium">Password label (note: metadata stamp)<input id="opt-pass" type="password" placeholder="Enter password" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></label>`;
+        extraControls = `<label class="block text-sm font-medium">Set password (AES-256 encryption)<input id="opt-pass" type="password" autocomplete="new-password" placeholder="Enter password (min. 4 characters)" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></label><p class="text-xs text-amber-600 dark:text-amber-400">⚠️ Keep this password safe. If you forget it, the PDF cannot be opened or recovered.</p>`;
+      } else if (id === 'unlock') {
+        extraControls = `<label class="block text-sm font-medium">Current PDF password<input id="opt-pass" type="password" autocomplete="current-password" placeholder="Enter the PDF's password" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm" /></label><p class="text-xs text-slate-500 dark:text-slate-400">Only unlock PDFs you own or have permission to unlock. Leave blank only if the PDF opens without a password but has restrictions.</p>`;
       } else if (id === 'sign') {
         extraControls = `
           <div class="space-y-2">
@@ -516,13 +557,31 @@
         const { PDFDocument, rgb, degrees, StandardFonts } = PDFLib;
 
         if (id === 'html-to-pdf') {
-          const html = document.getElementById('opt-raw-text').value;
-          const w = window.open('', '_blank');
-          w.document.write(html || '<p>Empty HTML</p>');
-          w.document.close();
-          w.focus();
-          w.print();
-          showToast('Print dialog opened — choose "Save as PDF"');
+          const rawHtml = document.getElementById('opt-raw-text').value || '<p>Empty HTML</p>';
+          // Sanitize: strip scripts/embeds/forms and event handlers so pasted
+          // HTML can never run code. Only static markup + styles are printed.
+          const parsed = new DOMParser().parseFromString(rawHtml, 'text/html');
+          parsed.querySelectorAll('script, iframe, object, embed, form, base, link[rel="import"]').forEach(el => el.remove());
+          parsed.querySelectorAll('*').forEach(el => {
+            Array.from(el.attributes).forEach(attr => {
+              const name = attr.name.toLowerCase();
+              const val = (attr.value || '').trim().toLowerCase();
+              if (name.startsWith('on') || ((name === 'href' || name === 'src' || name === 'xlink:href') && (val.startsWith('javascript:') || val.startsWith('data:text/html')))) {
+                el.removeAttribute(attr.name);
+              }
+            });
+          });
+          const safeHtml = '<!DOCTYPE html>\n' + parsed.documentElement.outerHTML;
+          const blobUrl = URL.createObjectURL(new Blob([safeHtml], { type: 'text/html' }));
+          const w = window.open(blobUrl, '_blank');
+          if (!w) {
+            URL.revokeObjectURL(blobUrl);
+            showToast('Popup blocked. Allow popups for this site, then try again.', '⚠️');
+            return;
+          }
+          w.addEventListener('load', () => { w.focus(); w.print(); });
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+          showToast('Print view opened (scripts removed for safety) — choose "Save as PDF"');
           return;
         }
 
@@ -650,14 +709,37 @@
           showToast('Text added to PDF!');
         }
         else if (id === 'redact') {
-          const doc = await PDFDocument.load(await files[0].arrayBuffer());
-          const x = parseFloat(document.getElementById('opt-x').value) || 40;
-          const y = parseFloat(document.getElementById('opt-y').value) || 40;
-          const w = parseFloat(document.getElementById('opt-w').value) || 200;
-          const h = parseFloat(document.getElementById('opt-h').value) || 50;
-          doc.getPages()[0].drawRectangle({ x, y, width: w, height: h, color: rgb(0, 0, 0) });
-          downloadBlob(new Blob([await doc.save()], { type: 'application/pdf' }), 'redacted-pdfkit.pdf');
-          showToast('Area redacted with black box!');
+          // True redaction: render every page to an image and rebuild the PDF
+          // from images, so the covered text no longer exists in the file.
+          const bx = parseFloat(document.getElementById('opt-x').value) || 40;
+          const by = parseFloat(document.getElementById('opt-y').value) || 40;
+          const bw = parseFloat(document.getElementById('opt-w').value) || 200;
+          const bh = parseFloat(document.getElementById('opt-h').value) || 50;
+          const pdf = await openPdf(await files[0].arrayBuffer());
+          const out = await PDFDocument.create();
+          const scale = 2;
+          for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const vp = page.getViewport({ scale });
+            const canvas = document.createElement('canvas');
+            canvas.width = vp.width; canvas.height = vp.height;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            await page.render({ canvasContext: ctx, viewport: vp }).promise;
+            if (i === 1) {
+              // PDF coords are bottom-left in points; canvas is top-left in pixels.
+              const pageHeightPts = vp.height / scale;
+              ctx.fillStyle = '#000000';
+              ctx.fillRect(bx * scale, (pageHeightPts - by - bh) * scale, bw * scale, bh * scale);
+            }
+            const jpgBytes = await fetch(canvas.toDataURL('image/jpeg', 0.92)).then(r => r.arrayBuffer());
+            const img = await out.embedJpg(jpgBytes);
+            const p = out.addPage([vp.width / scale, vp.height / scale]);
+            p.drawImage(img, { x: 0, y: 0, width: vp.width / scale, height: vp.height / scale });
+          }
+          downloadBlob(new Blob([await out.save()], { type: 'application/pdf' }), 'redacted-pdfkit.pdf');
+          showToast('Redacted! Pages rebuilt as images — hidden text is permanently removed.');
         }
         else if (id === 'crop') {
           const doc = await PDFDocument.load(await files[0].arrayBuffer());
@@ -669,15 +751,53 @@
           downloadBlob(new Blob([await doc.save()], { type: 'application/pdf' }), 'cropped-pdfkit.pdf');
           showToast('PDF cropped!');
         }
-        else if (id === 'protect' || id === 'unlock') {
-          const doc = await PDFDocument.load(await files[0].arrayBuffer(), { ignoreEncryption: true });
-          if (id === 'protect') doc.setKeywords(['protected-copy']);
-          downloadBlob(new Blob([await doc.save()], { type: 'application/pdf' }), `${id}-pdfkit.pdf`);
-          showToast(id === 'protect' ? 'Processed protected copy!' : 'Unlocked copy saved!');
+        else if (id === 'protect') {
+          const password = document.getElementById('opt-pass').value;
+          if (!password || password.length < 4) {
+            showToast('Set a password of at least 4 characters first.', '⚠️');
+            return;
+          }
+          const { PDFDocument: EncPDFDocument } = await loadCantoo();
+          const bytes = await files[0].arrayBuffer();
+          let doc;
+          try {
+            doc = await EncPDFDocument.load(bytes);
+          } catch (e) {
+            if (/password|encrypt/i.test(e.message || '')) {
+              showToast('This PDF is already password-protected. Unlock it first, then protect it again.', '⚠️');
+              return;
+            }
+            throw e;
+          }
+          doc.encrypt({ userPassword: password, ownerPassword: password, algorithm: 'AES-256' });
+          const encrypted = await doc.save({ useObjectStreams: true });
+          downloadBlob(new Blob([encrypted], { type: 'application/pdf' }), 'protected-pdfkit.pdf');
+          showToast('PDF encrypted with AES-256. Password will be needed to open it.');
+        }
+        else if (id === 'unlock') {
+          const password = document.getElementById('opt-pass').value || '';
+          const { PDFDocument: EncPDFDocument } = await loadCantoo();
+          const bytes = await files[0].arrayBuffer();
+          const looksEncrypted = new TextDecoder('latin1').decode(new Uint8Array(bytes)).includes('/Encrypt');
+          let src;
+          try {
+            src = await EncPDFDocument.load(bytes, { password });
+          } catch (e) {
+            if (/password/i.test(e.message || '')) {
+              showToast(password ? 'Wrong password. Check it and try again — nothing was downloaded.' : 'This PDF needs its password. Enter it above and try again.', '⚠️');
+              return;
+            }
+            throw e;
+          }
+          // Copy pages into a fresh document so no encryption dictionary remains.
+          const out = await EncPDFDocument.create();
+          (await out.copyPages(src, src.getPageIndices())).forEach(pg => out.addPage(pg));
+          downloadBlob(new Blob([await out.save()], { type: 'application/pdf' }), 'unlocked-pdfkit.pdf');
+          showToast(looksEncrypted ? 'Unlocked! This copy opens without a password.' : 'This PDF had no password — clean copy downloaded.');
         }
         else if (id === 'compress') {
           const q = parseFloat(document.getElementById('opt-quality').value) || 0.65;
-          const pdf = await pdfjsLib.getDocument({ data: await files[0].arrayBuffer() }).promise;
+          const pdf = await openPdf(await files[0].arrayBuffer());
           const out = await PDFDocument.create();
           for (let i = 1; i <= pdf.numPages; i++) {
             const page = await pdf.getPage(i);
@@ -690,11 +810,19 @@
             const p = out.addPage([img.width, img.height]);
             p.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
           }
-          downloadBlob(new Blob([await out.save()], { type: 'application/pdf' }), 'compressed-pdfkit.pdf');
-          showToast('Compressed PDF downloaded!');
+          const compressedBytes = await out.save();
+          const originalSize = files[0].size;
+          const fmt = n => n >= 1048576 ? (n / 1048576).toFixed(2) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+          if (compressedBytes.length >= originalSize) {
+            downloadBlob(files[0], files[0].name || 'original.pdf');
+            showToast(`Compression would make it bigger (${fmt(originalSize)} → ${fmt(compressedBytes.length)}), so your original file was returned unchanged.`, '⚠️');
+          } else {
+            downloadBlob(new Blob([compressedBytes], { type: 'application/pdf' }), 'compressed-pdfkit.pdf');
+            showToast(`Compressed: ${fmt(originalSize)} → ${fmt(compressedBytes.length)}. Note: text is now an image.`);
+          }
         }
         else if (id === 'pdf-to-jpg' || id === 'extract-images' || id === 'pdf-to-ppt') {
-          const pdf = await pdfjsLib.getDocument({ data: await files[0].arrayBuffer() }).promise;
+          const pdf = await openPdf(await files[0].arrayBuffer());
           const zip = new JSZip();
           for (let i = 1; i <= pdf.numPages; i++) {
             const page = await pdf.getPage(i);
@@ -709,7 +837,7 @@
           showToast('ZIP downloaded!');
         }
         else if (id === 'extract-text' || id === 'pdf-to-word' || id === 'pdf-to-excel') {
-          const pdf = await pdfjsLib.getDocument({ data: await files[0].arrayBuffer() }).promise;
+          const pdf = await openPdf(await files[0].arrayBuffer());
           let fullText = '';
           for (let i = 1; i <= pdf.numPages; i++) {
             const page = await pdf.getPage(i);
@@ -725,7 +853,13 @@
             showToast('Excel CSV downloaded!');
           } else {
             output.classList.remove('hidden');
-            output.innerHTML = `<textarea readonly rows="8" class="w-full p-3 rounded-xl border dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono">${fullText}</textarea>`;
+            output.textContent = '';
+            const ta = document.createElement('textarea');
+            ta.readOnly = true;
+            ta.rows = 8;
+            ta.className = 'w-full p-3 rounded-xl border dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono';
+            ta.value = fullText;
+            output.appendChild(ta);
             showToast('Text extracted below!');
           }
         }
